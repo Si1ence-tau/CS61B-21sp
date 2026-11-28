@@ -1,18 +1,20 @@
 package gitlet;
 
-// TODO: any imports you need here
 
-import java.util.Date; // TODO: You'll likely use this in this class
+import java.io.Serializable;
+import java.util.Date;
+import java.util.TreeMap;
+
+import static gitlet.Utils.*;
 
 /** Represents a gitlet commit object.
- *  TODO: It's a good idea to give a description here of what else this Class
+ *
  *  does at a high level.
  *
- *  @author TODO
+ *  @author Tau
  */
-public class Commit {
+public class Commit implements Serializable {
     /**
-     * TODO: add instance variables here.
      *
      * List all instance variables of the Commit class here with a useful
      * comment above them describing what that variable represents and how that
@@ -22,5 +24,61 @@ public class Commit {
     /** The message of this Commit. */
     private String message;
 
-    /* TODO: fill in the rest of this class. */
+    private Date commitTime;
+    private TreeMap<String, String> trees;
+    private String parent;
+
+
+    private String secondParent;
+
+    public String getMessage() {
+        return message;
+    }
+
+    public Date getCommitTime() {
+        return commitTime;
+    }
+
+    public TreeMap<String, String> getTrees() {
+        return trees;
+    }
+
+    public String getParent() {
+        return parent;
+    }
+
+    public String getSecondParent() {
+        return secondParent;
+    }
+
+    public void setMessage(String message) {
+        this.message = message;
+    }
+
+    public void setCommitTime(Date commitTime) {
+        this.commitTime = commitTime;
+    }
+
+    public void setTrees(TreeMap<String, String> trees) {
+        this.trees = trees;
+    }
+
+    public void setParent(String parent) {
+        this.parent = parent;
+    }
+
+    public void setSecondParent(String secondParent) {
+        this.secondParent = secondParent;
+    }
+
+    public Commit() {
+        this.message = "initial commit";
+        this.commitTime = new Date(0);
+        this.trees = new TreeMap<>();
+        this.parent = null;
+        this.secondParent = null;
+    }
+
+
+
 }
