@@ -17,22 +17,34 @@ public class Main {
         Repository repository = new Repository();
         String firstArg = args[0];
         switch (firstArg) {
+
             case "init":
                 validateNumArgs("init", args, 1);
                 repository.initGitletRepository();
                 break;
+
             case "add":
                 validateNumArgs("add", args, 2);
                 repository.validRepository();
                 repository.loadRepository();
                 repository.addGitletRepository(args[1]);
                 break;
+
             case "commit":
                 validateNumArgs("commit", args, 2);
                 repository.validRepository();
                 repository.loadRepository();
                 repository.commitGitletRepository(args[1]);
                 break;
+
+
+            case "rm":
+                validateNumArgs("rm", args, 2);
+                repository.validRepository();
+                repository.loadRepository();
+                repository.removeStagingFile(args[1]);
+                break;
+
             case "checkout":
                 if (args.length > 4 || args.length < 2) {
                     System.out.println("Incorrect operands.");
@@ -40,21 +52,68 @@ public class Main {
                 }
                 repository.validRepository();
                 repository.loadRepository();
+
                 if (args.length == 3) {
+                    if (!args[1].equals("--")) {
+                        System.out.println("Incorrect operands.");
+                        System.exit(0);
+                    }
+
                     repository.checkoutHead(args[2]);
                     break;
                 }
+
                 if (args.length == 4) {
+                    if (!args[2].equals("--")) {
+                        System.out.println("Incorrect operands.");
+                        System.exit(0);
+                    }
+
                     repository.checkoutCommit(args[1], args[3]);
                     break;
                 }
+
+                if (args.length == 2) {
+                    repository.checkoutBranch(args[1]);
+                    break;
+                }
                 break;
+
             case "log":
                 validateNumArgs("log", args, 1);
                 repository.validRepository();
                 repository.loadRepository();
-                repository.logRepository();
+                repository.logCommits();
                 break;
+
+            case "global-log":
+                validateNumArgs("global-log", args, 1);
+                repository.validRepository();
+                repository.loadRepository();
+                repository.globalLogCommit();
+                break;
+
+            case "status":
+                validateNumArgs("status", args, 1);
+                repository.validRepository();
+                repository.loadRepository();
+                repository.printStatus();
+                break;
+
+            case "branch":
+                validateNumArgs("branch", args, 2);
+                repository.validRepository();
+                repository.loadRepository();
+                repository.createNewBranch(args[1]);
+                break;
+
+            case "rm-branch":
+                validateNumArgs("rm-branch", args, 2);
+                repository.validRepository();
+                repository.loadRepository();
+                repository.removeBranch(args[1]);
+                break;
+
             default:
                 System.out.println("No command with that name exists.");
                 break;
@@ -75,5 +134,6 @@ public class Main {
             System.exit(0);
         }
     }
+
 
 }

@@ -1,11 +1,9 @@
 package gitlet;
 
+
 import java.io.File;
 import java.io.Serializable;
-import java.util.Date;
-import java.util.Formatter;
-import java.util.Locale;
-import java.util.TreeMap;
+import java.util.*;
 
 import static gitlet.Utils.*;
 
@@ -100,7 +98,37 @@ public class Repository implements Serializable {
         synchroniseRepository();
     }
 
+    public boolean existFileChanged() {
+        TreeMap<String, String> commitTree = readObject(join(COMMITES_DIR, branches.get(head)), Commit.class).getTrees();
+        for (String file: stagingTree.keySet()) {
+            if (!commitTree.containsKey(file)) {
+                return true;
+            }
+            if (!commitTree.get(file).equals(stagingTree.equals(file))) {
+                return true;
+            }
+        }
+        for (String file: commitTree.keySet()) {
+            if (!stagingTree.containsKey(file)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public void commitGitletRepository(String log) {
+
+        if (log.isBlank()) {
+            System.out.println("Please enter a commit message.");
+            return;
+        }
+
+        if (!existFileChanged()) {
+            System.out.println("No changes added to the commit.");
+            return;
+        }
+
         Commit tmp = new Commit();
         tmp.setCommitTime(new Date());
         tmp.setMessage(log);
@@ -121,6 +149,27 @@ public class Repository implements Serializable {
         synchroniseRepository();
     }
 
+    public void removeStagingFile(String fileName) {
+        Commit headCommit = readObject(join(COMMITES_DIR, branches.get(head)), Commit.class);
+        if (!stagingTree.containsKey(fileName) & !headCommit.getTrees().containsKey(fileName)) {
+            System.out.println("No reason to remove the file.");
+        }
+
+        if (stagingTree.containsKey(fileName)) {
+            stagingTree.remove(fileName);
+        }
+
+        if (headCommit.getTrees().containsKey(fileName)) {
+            File removed = join(CWD, fileName);
+            if (removed.exists()) {
+                if (!removed.delete()) {
+                    System.out.println("cant delete file!");
+                }
+            }
+        }
+
+        synchroniseRepository();
+    }
 
     public void checkoutHead(String fileName) {
         File commit  = join(COMMITES_DIR, branches.get(head));
@@ -159,8 +208,59 @@ public class Repository implements Serializable {
         writeContents(replaced, readContents(blob));
     }
 
-    public void checkoutBranch() {
+    private boolean existFileUntracked(String branchName) {
 
+        Commit headCommit = readObject(join(COMMITES_DIR, branches.get(head)), Commit.class);
+        TreeMap<String, String> headCommitTree = headCommit.getTrees();
+
+        Commit checkedCommit = readObject(join(COMMITES_DIR, branches.get(branchName)), Commit.class);
+        TreeMap<String, String> checkedCommitTree = checkedCommit.getTrees();
+
+        for (String file: plainFilenamesIn(CWD)) {
+            if ((!headCommitTree.containsKey(file) && !stagingTree.containsKey(file)) &&
+                    checkedCommitTree.containsKey(file)
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void checkoutBranch(String branchName) {
+        if (branchName.equals(head)) {
+            System.out.println("No need to checkout the current branch.");
+            return;
+        }
+        if (!branches.containsKey(branchName)) {
+            System.out.println("No such branch exists.");
+            return;
+        }
+        if (existFileUntracked(branchName)) {
+            System.out.println("There is an untracked file in the way; delete it, or add and commit it first.");
+            return;
+        }
+
+        for (String file: plainFilenamesIn(CWD)) {
+            File removed = join(CWD, file);
+            if (!removed.delete()) {
+                System.out.println("cant remove file!");
+            }
+        }
+
+        Commit chosenCommit = readObject(join(COMMITES_DIR, branches.get(branchName)), Commit.class);
+        stagingTree = chosenCommit.getTrees();
+        head = branchName;
+
+        for (String file: stagingTree.keySet()) {
+            File commitBlob = join(BLOB_DIR, stagingTree.get(file));
+            if (!commitBlob.exists()) {
+                System.out.println("Blob not exist!");
+                return;
+            }
+            writeContents(join(CWD, file), readContents(commitBlob));
+        }
+
+        synchroniseRepository();
     }
 
     private void printCommitInfo(Commit commit) {
@@ -178,8 +278,10 @@ public class Repository implements Serializable {
         System.out.println();
     }
 
-    public void logRepository() {
+    public void logCommits() {
         File commitFile = join(COMMITES_DIR, branches.get(head));
+
+        // For debug.
         if (!commitFile.exists()) {
             System.out.println("commit File not exist!");
             return;
@@ -202,4 +304,126 @@ public class Repository implements Serializable {
         stagingTree = readObject(STAGINGTREE_FILE, TreeMap.class);
     }
 
+    public void createNewBranch(String branchName) {
+        if (branches.keySet().contains(branchName)) {
+            System.out.println("A branch with that name already exists.");
+            return;
+        }
+        branches.put(branchName, branches.get(head));
+        synchroniseRepository();
+    }
+
+    public void removeBranch(String branchName) {
+        if (!branches.containsKey(branchName)) {
+            System.out.println("A branch with that name does not exist.");
+            return;
+        }
+        if (branches.containsKey(branchName) && branchName.equals(head)) {
+            System.out.println("Cannot remove the current branch.");
+            return;
+        }
+        branches.remove(branchName);
+        synchroniseRepository();
+    }
+
+    private void printBranches() {
+        System.out.println("=== Branches ===");
+        for (String branch: branches.keySet()) {
+            if (branch.equals(head)) {
+                System.out.print("*");
+            }
+            System.out.println(branch);
+        }
+        System.out.println();
+    }
+
+    private void printStagedFiles() {
+        System.out.println("=== Staged Files ===");
+
+        List<String> workingTree = plainFilenamesIn(CWD);
+        Commit headCommit = readObject(join(COMMITES_DIR, branches.get(head)), Commit.class);
+        TreeMap<String, String> commitTree = headCommit.getTrees();
+
+        for (String file: stagingTree.keySet()) {
+            if (workingTree.contains(file) && !commitTree.containsKey(file)) {
+                System.out.println(file);
+            }
+            File checked = join(CWD, file);
+            if (workingTree.contains(file) && commitTree.containsKey(file) &&
+                    stagingTree.get(file).equals(sha1(readContents(checked))) &&
+                    !stagingTree.get(file).equals(commitTree.get(file))) {
+                System.out.println(file);
+            }
+        }
+
+
+        System.out.println();
+    }
+
+    private void printRemovedFiles() {
+        System.out.println("=== Removed Files ===");
+        List<String> workingTree = plainFilenamesIn(CWD);
+        Commit headCommit = readObject(join(COMMITES_DIR, branches.get(head)), Commit.class);
+        TreeMap<String, String> commitTree = headCommit.getTrees();
+
+        for (String file: commitTree.keySet()) {
+            if (!workingTree.contains(file) && !stagingTree.containsKey(file)) {
+                System.out.println(file);
+            }
+        }
+        System.out.println();
+    }
+
+    private void printModifiedFiles() {
+        System.out.println("=== Modifications Not Staged For Commit ===");
+
+        List<String> workingTree = plainFilenamesIn(CWD);
+        Commit headCommit = readObject(join(COMMITES_DIR, branches.get(head)), Commit.class);
+        TreeMap<String, String> commitTree = headCommit.getTrees();
+
+        for (String file: stagingTree.keySet()) {
+            if (!workingTree.contains(file) && commitTree.containsKey(file)) {
+                System.out.printf("%s (deleted)\n", file);
+            }
+            File checked = join(CWD, file);
+            if (workingTree.contains(file) && commitTree.containsKey(file) &&
+                    stagingTree.get(file).equals(commitTree.get(file)) &&
+                    !stagingTree.get(file).equals(sha1(readContents(checked)))
+            ) {
+                System.out.printf("%s (modified)\n", file);
+            }
+        }
+
+
+        System.out.println();
+    }
+
+    private void printUntrackedFiles() {
+        System.out.println("=== Untracked Files ===");
+
+        List<String> workingTree = plainFilenamesIn(CWD);
+        Commit headCommit = readObject(join(COMMITES_DIR, branches.get(head)), Commit.class);
+        TreeMap<String, String> commitTree = headCommit.getTrees();
+
+        for (String file: workingTree) {
+            if (!stagingTree.containsKey(file) && !commitTree.containsKey(file)) {
+                System.out.println(file);
+            }
+        }
+        System.out.println();
+    }
+
+    public void printStatus() {
+        printBranches();
+        printStagedFiles();
+        printRemovedFiles();
+        printModifiedFiles();
+        printUntrackedFiles();
+    }
+
+    public void globalLogCommit() {
+        for (String commit: plainFilenamesIn(COMMITES_DIR)) {
+            printCommitInfo(readObject(join(COMMITES_DIR, commit), Commit.class));
+        }
+    }
 }
