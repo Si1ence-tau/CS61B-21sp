@@ -74,7 +74,7 @@ public class Main {
                 }
 
                 if (args.length == 2) {
-                    repository.checkoutBranch(args[1]);
+                    repository.changeHead(args[1]);
                     break;
                 }
                 break;
@@ -112,6 +112,20 @@ public class Main {
                 repository.validRepository();
                 repository.loadRepository();
                 repository.removeBranch(args[1]);
+                break;
+
+            case "find":
+                validateNumArgs("find", args, 2);
+                repository.validRepository();
+                repository.loadRepository();
+                repository.findCommit(args[1]);
+                break;
+
+            case "reset":
+                validateNumArgs("reset", args, 2);
+                repository.validRepository();
+                repository.loadRepository();
+                repository.resetCommit(args[1]);
                 break;
 
             default:

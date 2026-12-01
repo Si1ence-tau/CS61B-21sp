@@ -80,6 +80,21 @@ public class Repository implements Serializable {
 
     }
 
+    public void findCommit(String message) {
+        boolean printed = false;
+        List<String> files = plainFilenamesIn(COMMITES_DIR);
+        for (String file: files) {
+            Commit commit = readObject(join(COMMITES_DIR, file), Commit.class);
+            if (commit.getMessage().contains(message)) {
+                printed = true;
+                System.out.println(file);
+            }
+        }
+        if (!printed) {
+            System.out.println("Found no commit with that message.");
+        }
+    }
+
     public void validRepository() {
         if (GITLET_DIR.exists()) {
             return;
@@ -222,19 +237,15 @@ public class Repository implements Serializable {
             ) {
                 return true;
             }
+            if (!stagingTree.containsKey(file)) {
+                return true;
+            }
         }
         return false;
     }
 
-    public void checkoutBranch(String branchName) {
-        if (branchName.equals(head)) {
-            System.out.println("No need to checkout the current branch.");
-            return;
-        }
-        if (!branches.containsKey(branchName)) {
-            System.out.println("No such branch exists.");
-            return;
-        }
+    private void checkoutBranch(String branchName) {
+
         if (existFileUntracked(branchName)) {
             System.out.println("There is an untracked file in the way; delete it, or add and commit it first.");
             return;
@@ -261,6 +272,18 @@ public class Repository implements Serializable {
         }
 
         synchroniseRepository();
+    }
+
+    public void changeHead(String branchName) {
+        if (branchName.equals(head)) {
+            System.out.println("No need to checkout the current branch.");
+            return;
+        }
+        if (!branches.containsKey(branchName)) {
+            System.out.println("No such branch exists.");
+            return;
+        }
+        checkoutBranch(branchName);
     }
 
     private void printCommitInfo(Commit commit) {
@@ -381,15 +404,18 @@ public class Repository implements Serializable {
         Commit headCommit = readObject(join(COMMITES_DIR, branches.get(head)), Commit.class);
         TreeMap<String, String> commitTree = headCommit.getTrees();
 
-        for (String file: stagingTree.keySet()) {
-            if (!workingTree.contains(file) && commitTree.containsKey(file)) {
+        for (String file: commitTree.keySet()) {
+            if (!workingTree.contains(file) && stagingTree.containsKey(file)) {
                 System.out.printf("%s (deleted)\n", file);
             }
             File checked = join(CWD, file);
-            if (workingTree.contains(file) && commitTree.containsKey(file) &&
+            if (workingTree.contains(file) && stagingTree.containsKey(file) &&
                     stagingTree.get(file).equals(commitTree.get(file)) &&
                     !stagingTree.get(file).equals(sha1(readContents(checked)))
             ) {
+                System.out.printf("%s (modified)\n", file);
+            }
+            if (workingTree.contains(file) && !stagingTree.containsKey(file)) {
                 System.out.printf("%s (modified)\n", file);
             }
         }
@@ -419,6 +445,28 @@ public class Repository implements Serializable {
         printRemovedFiles();
         printModifiedFiles();
         printUntrackedFiles();
+    }
+
+    public void resetCommit(String commitId) {
+        boolean finded = false;
+        List<String> files = plainFilenamesIn(COMMITES_DIR);
+        for (String file: files) {
+            Commit commit = readObject(join(COMMITES_DIR, file), Commit.class);
+            if (finded && file.startsWith(commitId)) {
+                System.out.println("there are more than two commit conforming the commitID!");
+                return;
+            }
+            if (file.startsWith(commitId) || file.equals(commitId)) {
+                finded = true;
+                branches.put(head, file);
+            }
+        }
+        if (!finded) {
+            System.out.println("No commit with that id exists.");
+            return;
+        }
+        checkoutBranch(head);
+        synchroniseRepository();
     }
 
     public void globalLogCommit() {
