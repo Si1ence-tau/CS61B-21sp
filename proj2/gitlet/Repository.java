@@ -186,7 +186,7 @@ public class Repository implements Serializable {
         synchroniseRepository();
     }
 
-    public void checkoutHead(String fileName) {
+    public void checkoutHeadFile(String fileName) {
         File commit  = join(COMMITES_DIR, branches.get(head));
         Commit headCommit = readObject(commit, Commit.class);
         String blobHash = headCommit.getTrees().get(fileName);
@@ -199,7 +199,7 @@ public class Repository implements Serializable {
         writeContents(replaced, readContents(blob));
     }
 
-    public void checkoutCommit(String commitId, String fileName) {
+    public void checkoutCommitFile(String commitId, String fileName) {
         File[] match = COMMITES_DIR.listFiles(
                 (dir, name) -> name.startsWith(commitId)
         );
@@ -223,12 +223,16 @@ public class Repository implements Serializable {
         writeContents(replaced, readContents(blob));
     }
 
-    private boolean existFileUntracked(String branchName) {
+    private boolean existFileUntrackedInBrnachByName(String branchName) {
+        return exitFileUntrackedInCommitById(branches.get(branchName));
+    }
+
+    private boolean exitFileUntrackedInCommitById(String Commitid) {
 
         Commit headCommit = readObject(join(COMMITES_DIR, branches.get(head)), Commit.class);
         TreeMap<String, String> headCommitTree = headCommit.getTrees();
 
-        Commit checkedCommit = readObject(join(COMMITES_DIR, branches.get(branchName)), Commit.class);
+        Commit checkedCommit = readObject(join(COMMITES_DIR, Commitid), Commit.class);
         TreeMap<String, String> checkedCommitTree = checkedCommit.getTrees();
 
         for (String file: plainFilenamesIn(CWD)) {
@@ -237,20 +241,24 @@ public class Repository implements Serializable {
             ) {
                 return true;
             }
-            if (!stagingTree.containsKey(file)) {
-                return true;
-            }
         }
+
         return false;
     }
 
-    private void checkoutBranch(String branchName) {
+    /**
+     * @function change current area's contents to selected commit and change head branch's hash to
+     * passed in id.
+     * @param CommitId
+     */
+    private void checkoutBranchById(String CommitId) {
 
-        if (existFileUntracked(branchName)) {
+        if (exitFileUntrackedInCommitById(CommitId)) {
             System.out.println("There is an untracked file in the way; delete it, or add and commit it first.");
             return;
         }
 
+        // clear current dir's plainfiles.
         for (String file: plainFilenamesIn(CWD)) {
             File removed = join(CWD, file);
             if (!removed.delete()) {
@@ -258,9 +266,9 @@ public class Repository implements Serializable {
             }
         }
 
-        Commit chosenCommit = readObject(join(COMMITES_DIR, branches.get(branchName)), Commit.class);
-        stagingTree = chosenCommit.getTrees();
-        head = branchName;
+        Commit checkedCommit = readObject(join(COMMITES_DIR, CommitId), Commit.class);
+        stagingTree = checkedCommit.getTrees();
+        branches.put(head, CommitId);
 
         for (String file: stagingTree.keySet()) {
             File commitBlob = join(BLOB_DIR, stagingTree.get(file));
@@ -274,7 +282,21 @@ public class Repository implements Serializable {
         synchroniseRepository();
     }
 
-    public void changeHead(String branchName) {
+    private void checkoutBranchByName(String branchName) {
+
+        if (existFileUntrackedInBrnachByName(branchName)) {
+            System.out.println("There is an untracked file in the way; delete it, or add and commit it first.");
+            return;
+        }
+
+        head = branchName;
+
+        checkoutBranchById(branches.get(head));
+
+        synchroniseRepository();
+    }
+
+    public void checkoutBranch(String branchName) {
         if (branchName.equals(head)) {
             System.out.println("No need to checkout the current branch.");
             return;
@@ -283,7 +305,7 @@ public class Repository implements Serializable {
             System.out.println("No such branch exists.");
             return;
         }
-        checkoutBranch(branchName);
+        checkoutBranchByName(branchName);
     }
 
     private void printCommitInfo(Commit commit) {
@@ -447,25 +469,28 @@ public class Repository implements Serializable {
         printUntrackedFiles();
     }
 
-    public void resetCommit(String commitId) {
+    public void resetByCommitId(String commitId) {
         boolean finded = false;
         List<String> files = plainFilenamesIn(COMMITES_DIR);
+        String fullCommitId = null;
         for (String file: files) {
-            Commit commit = readObject(join(COMMITES_DIR, file), Commit.class);
+
             if (finded && file.startsWith(commitId)) {
                 System.out.println("there are more than two commit conforming the commitID!");
                 return;
             }
             if (file.startsWith(commitId) || file.equals(commitId)) {
                 finded = true;
-                branches.put(head, file);
+                fullCommitId = file;
             }
         }
         if (!finded) {
             System.out.println("No commit with that id exists.");
             return;
         }
-        checkoutBranch(head);
+
+        checkoutBranchById(fullCommitId);
+
         synchroniseRepository();
     }
 
@@ -473,5 +498,60 @@ public class Repository implements Serializable {
         for (String commit: plainFilenamesIn(COMMITES_DIR)) {
             printCommitInfo(readObject(join(COMMITES_DIR, commit), Commit.class));
         }
+    }
+
+    private void checkBranchExist(String branchName) {
+        if (!branches.containsKey(branchName)) {
+            System.out.println("A branch with that name does not exist.");
+            System.exit(0);
+        }
+    }
+
+    private void checkBranchBeforeHead(String branchName) {
+       String branchHash = branches.get(branchName);
+       String tmpHash = branches.get(head);
+
+       while (tmpHash != null) {
+           if (branchHash.equals(tmpHash)) {
+               System.out.println("Given branch is an ancestor of the current branch.");
+               System.exit(0);
+           }
+           Commit tmp = readObject(join(COMMITES_DIR, tmpHash), Commit.class);
+           tmpHash = tmp.getParent();
+
+       }
+    }
+
+    private void checkBranchisHead(String branchName) {
+        if (branchName.equals(head)) {
+            System.out.println("Cannot merge a branch with itself.");
+            System.exit(0);
+        }
+    }
+
+    private void checkHeadBeforeBranch(String branchName) {
+        String headHash = branches.get(head);
+        String tmpHash = branches.get(branchName);
+
+        while(tmpHash != null) {
+            if (headHash.equals(tmpHash)) {
+                System.out.println("Current branch fast-forwarded.");
+                branches.put(head, tmpHash);
+                synchroniseRepository();
+                System.exit(0);
+            }
+
+            Commit tmp = readObject(join(COMMITES_DIR, tmpHash), Commit.class);
+            tmpHash = tmp.getParent();
+        }
+    }
+
+    public void mergeBranch(String branchName) {
+        checkBranchExist(branchName);
+        checkBranchisHead(branchName);
+        checkHeadBeforeBranch(branchName);
+        checkBranchBeforeHead(branchName);
+
+
     }
 }

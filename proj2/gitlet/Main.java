@@ -59,7 +59,7 @@ public class Main {
                         System.exit(0);
                     }
 
-                    repository.checkoutHead(args[2]);
+                    repository.checkoutHeadFile(args[2]);
                     break;
                 }
 
@@ -69,12 +69,12 @@ public class Main {
                         System.exit(0);
                     }
 
-                    repository.checkoutCommit(args[1], args[3]);
+                    repository.checkoutCommitFile(args[1], args[3]);
                     break;
                 }
 
                 if (args.length == 2) {
-                    repository.changeHead(args[1]);
+                    repository.checkoutBranch(args[1]);
                     break;
                 }
                 break;
@@ -125,8 +125,15 @@ public class Main {
                 validateNumArgs("reset", args, 2);
                 repository.validRepository();
                 repository.loadRepository();
-                repository.resetCommit(args[1]);
+                repository.resetByCommitId(args[1]);
                 break;
+
+             //case "merge":
+                 //validateNumArgs("merge", args, 2);
+                 //repository.validRepository();
+                 //repository.loadRepository();
+                 //repository.mergeBranch(args[1]);
+                 //break;
 
             default:
                 System.out.println("No command with that name exists.");
