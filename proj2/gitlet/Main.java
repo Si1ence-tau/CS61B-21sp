@@ -34,7 +34,7 @@ public class Main {
                 validateNumArgs("commit", args, 2);
                 repository.validRepository();
                 repository.loadRepository();
-                repository.commitGitletRepository(args[1]);
+                repository.commitGitletRepository(args[1], null);
                 break;
 
 
@@ -128,12 +128,12 @@ public class Main {
                 repository.resetByCommitId(args[1]);
                 break;
 
-             //case "merge":
-                 //validateNumArgs("merge", args, 2);
-                 //repository.validRepository();
-                 //repository.loadRepository();
-                 //repository.mergeBranch(args[1]);
-                 //break;
+            case "merge":
+                validateNumArgs("merge", args, 2);
+                repository.validRepository();
+                repository.loadRepository();
+                repository.mergeBranch(args[1]);
+                break;
 
             default:
                 System.out.println("No command with that name exists.");

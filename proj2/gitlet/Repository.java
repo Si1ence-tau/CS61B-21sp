@@ -52,6 +52,14 @@ public class Repository implements Serializable {
         writeObject(STAGINGTREE_FILE, stagingTree);
     }
 
+    private Commit getCommitById(String commitId) {
+        return readObject(join(COMMITES_DIR, commitId), Commit.class);
+    }
+
+    private Commit getCommitByName(String branchName) {
+        return readObject(join(COMMITES_DIR, branches.get(branchName)), Commit.class);
+    }
+
     public void initGitletRepository() {
         if (GITLET_DIR.exists()) {
             System.out.println("A Gitlet version-control system already exists in the current directory.");
@@ -114,7 +122,8 @@ public class Repository implements Serializable {
     }
 
     public boolean existFileChanged() {
-        TreeMap<String, String> commitTree = readObject(join(COMMITES_DIR, branches.get(head)), Commit.class).getTrees();
+        TreeMap<String, String> commitTree = getCommitByName(head).getTrees();
+
         for (String file: stagingTree.keySet()) {
             if (!commitTree.containsKey(file)) {
                 return true;
@@ -132,7 +141,7 @@ public class Repository implements Serializable {
         return false;
     }
 
-    public void commitGitletRepository(String log) {
+    public void commitGitletRepository(String log, String secondParent) {
 
         if (log.isBlank()) {
             System.out.println("Please enter a commit message.");
@@ -148,7 +157,7 @@ public class Repository implements Serializable {
         tmp.setCommitTime(new Date());
         tmp.setMessage(log);
         tmp.setParent(branches.get(head));
-        tmp.setSecondParent(null);
+        tmp.setSecondParent(secondParent);
         tmp.setTrees(stagingTree);
 
         for (String name: tmp.getTrees().keySet()) {
@@ -224,20 +233,20 @@ public class Repository implements Serializable {
     }
 
     private boolean existFileUntrackedInBrnachByName(String branchName) {
-        return exitFileUntrackedInCommitById(branches.get(branchName));
+        return existFileUntrackedInCommitById(branches.get(branchName));
     }
 
-    private boolean exitFileUntrackedInCommitById(String Commitid) {
+    private boolean existFileUntrackedInCommitById(String commitid) {
 
         Commit headCommit = readObject(join(COMMITES_DIR, branches.get(head)), Commit.class);
         TreeMap<String, String> headCommitTree = headCommit.getTrees();
 
-        Commit checkedCommit = readObject(join(COMMITES_DIR, Commitid), Commit.class);
+        Commit checkedCommit = readObject(join(COMMITES_DIR, commitid), Commit.class);
         TreeMap<String, String> checkedCommitTree = checkedCommit.getTrees();
 
         for (String file: plainFilenamesIn(CWD)) {
-            if ((!headCommitTree.containsKey(file) && !stagingTree.containsKey(file)) &&
-                    checkedCommitTree.containsKey(file)
+            if ((!headCommitTree.containsKey(file) && !stagingTree.containsKey(file))
+                    && checkedCommitTree.containsKey(file)
             ) {
                 return true;
             }
@@ -251,9 +260,9 @@ public class Repository implements Serializable {
      * passed in id.
      * @param CommitId
      */
-    private void checkoutBranchById(String CommitId) {
+    private void checkoutBranchById(String commitId) {
 
-        if (exitFileUntrackedInCommitById(CommitId)) {
+        if (existFileUntrackedInCommitById(commitId)) {
             System.out.println("There is an untracked file in the way; delete it, or add and commit it first.");
             return;
         }
@@ -266,9 +275,9 @@ public class Repository implements Serializable {
             }
         }
 
-        Commit checkedCommit = readObject(join(COMMITES_DIR, CommitId), Commit.class);
+        Commit checkedCommit = readObject(join(COMMITES_DIR, commitId), Commit.class);
         stagingTree = checkedCommit.getTrees();
-        branches.put(head, CommitId);
+        branches.put(head, commitId);
 
         for (String file: stagingTree.keySet()) {
             File commitBlob = join(BLOB_DIR, stagingTree.get(file));
@@ -394,9 +403,9 @@ public class Repository implements Serializable {
                 System.out.println(file);
             }
             File checked = join(CWD, file);
-            if (workingTree.contains(file) && commitTree.containsKey(file) &&
-                    stagingTree.get(file).equals(sha1(readContents(checked))) &&
-                    !stagingTree.get(file).equals(commitTree.get(file))) {
+            if (workingTree.contains(file) && commitTree.containsKey(file)
+                    && stagingTree.get(file).equals(sha1(readContents(checked)))
+                    && !stagingTree.get(file).equals(commitTree.get(file))) {
                 System.out.println(file);
             }
         }
@@ -431,9 +440,9 @@ public class Repository implements Serializable {
                 System.out.printf("%s (deleted)\n", file);
             }
             File checked = join(CWD, file);
-            if (workingTree.contains(file) && stagingTree.containsKey(file) &&
-                    stagingTree.get(file).equals(commitTree.get(file)) &&
-                    !stagingTree.get(file).equals(sha1(readContents(checked)))
+            if (workingTree.contains(file) && stagingTree.containsKey(file)
+                    && stagingTree.get(file).equals(commitTree.get(file))
+                    && !stagingTree.get(file).equals(sha1(readContents(checked)))
             ) {
                 System.out.printf("%s (modified)\n", file);
             }
@@ -508,18 +517,18 @@ public class Repository implements Serializable {
     }
 
     private void checkBranchBeforeHead(String branchName) {
-       String branchHash = branches.get(branchName);
-       String tmpHash = branches.get(head);
+        String branchHash = branches.get(branchName);
+        String tmpHash = branches.get(head);
 
-       while (tmpHash != null) {
-           if (branchHash.equals(tmpHash)) {
-               System.out.println("Given branch is an ancestor of the current branch.");
-               System.exit(0);
-           }
-           Commit tmp = readObject(join(COMMITES_DIR, tmpHash), Commit.class);
-           tmpHash = tmp.getParent();
+        while (tmpHash != null) {
+            if (branchHash.equals(tmpHash)) {
+                System.out.println("Given branch is an ancestor of the current branch.");
+                System.exit(0);
+            }
+            Commit tmp = readObject(join(COMMITES_DIR, tmpHash), Commit.class);
+            tmpHash = tmp.getParent();
 
-       }
+        }
     }
 
     private void checkBranchisHead(String branchName) {
@@ -533,11 +542,10 @@ public class Repository implements Serializable {
         String headHash = branches.get(head);
         String tmpHash = branches.get(branchName);
 
-        while(tmpHash != null) {
+        while (tmpHash != null) {
             if (headHash.equals(tmpHash)) {
                 System.out.println("Current branch fast-forwarded.");
-                branches.put(head, tmpHash);
-                synchroniseRepository();
+                resetByCommitId(branches.get(branchName));
                 System.exit(0);
             }
 
@@ -546,12 +554,234 @@ public class Repository implements Serializable {
         }
     }
 
+    private void checkStagingClean() {
+
+        Set<String> commitTree = readObject(join(COMMITES_DIR, branches.get(head)), Commit.class).getTrees().keySet();
+
+        for (String files: stagingTree.keySet()) {
+            if (!commitTree.contains(files)) {
+                System.out.println("You have uncommitted changes.");
+                System.exit(0);
+            }
+        }
+
+        for (String files: commitTree) {
+            if (!stagingTree.containsKey(files)) {
+                System.out.println("You have uncommitted changes.");
+                System.exit(0);
+            }
+        }
+
+    }
+
+    private void getAllParents(Commit commit, Set<String> headParents) {
+
+
+        if (commit.getParent() != null) {
+            headParents.add(commit.getParent());
+            getAllParents(getCommitById(commit.getParent()), headParents);
+        }
+
+        if (commit.getSecondParent() != null) {
+            headParents.add(commit.getSecondParent());
+            getAllParents(getCommitById(commit.getSecondParent()), headParents);
+        }
+    }
+
+    private String getAncestor(Commit branchCommit, Set<String> headParents) {
+
+        if (branchCommit.getParent() == null && branchCommit.getSecondParent() == null) {
+            return null;
+        }
+
+        if (headParents.contains(branchCommit.getParent())) {
+            return branchCommit.getParent();
+        }
+
+        if (headParents.contains(branchCommit.getSecondParent())) {
+            return branchCommit.getSecondParent();
+        }
+
+        if (branchCommit.getParent() != null) {
+            String ancestor = getAncestor(getCommitById(branchCommit.getParent()), headParents);
+            if (ancestor != null) {
+                return ancestor;
+            }
+        }
+
+        if (branchCommit.getSecondParent() != null) {
+            String ancestor = getAncestor(getCommitById(branchCommit.getSecondParent()), headParents);
+            if (ancestor != null) {
+                return ancestor;
+            }
+        }
+
+        return null;
+    }
+
+    private String getSplitCommitId(String branchName) {
+
+        Commit headCommit = readObject(join(COMMITES_DIR, branches.get(head)), Commit.class);
+        Commit branchCommit = readObject(join(COMMITES_DIR, branches.get(branchName)), Commit.class);
+
+        Set<String> headParents = new TreeSet<>();
+        getAllParents(headCommit, headParents);
+
+        return getAncestor(branchCommit, headParents);
+    }
+
+    private boolean mergeDelete(Commit splitCommit, String branchName) {
+
+        TreeMap<String, String> splitTree = splitCommit.getTrees();
+        TreeMap<String, String> branchTree = getCommitByName(branchName).getTrees();
+        TreeMap<String, String> headTree = getCommitByName(head).getTrees();
+
+        boolean hasConflict = false;
+
+        for (String file: splitTree.keySet()) {
+
+            if ((branchTree.containsKey(file) && !headTree.containsKey(file))
+                    && !branchTree.get(file).equals(splitTree.get(file))) {
+                String mergedFileHash = mergeConflict(file, join(BLOB_DIR, branchTree.get(file)), null);
+                stagingTree.put(file, mergedFileHash);
+                hasConflict = true;
+                continue;
+            }
+            if ((!branchTree.containsKey(file) && headTree.containsKey(file))
+                    && !headTree.get(file).equals(splitTree.get(file))) {
+                String mergedFileHash = mergeConflict(file, null, join(BLOB_DIR, headTree.get(file)));
+                stagingTree.put(file, mergedFileHash);
+                hasConflict = true;
+                continue;
+            }
+            if (!branchTree.containsKey(file) & headTree.containsKey(file)) {
+                stagingTree.remove(file);
+                join(CWD, file).delete();
+                continue;
+            }
+        }
+
+
+        return hasConflict;
+    }
+
+    private String mergeConflict(String fileName, File branchFile, File headFile) {
+
+        String branchFileContent = branchFile == null ? null : readContentsAsString(branchFile);
+        String headFileContent = headFile == null ? null : readContentsAsString(headFile);
+        String mergedContent = null;
+
+        if (branchFile == null) {
+            mergedContent = "<<<<<<< HEAD\n" + headFileContent + "=======\n" + ">>>>>>>\n";
+        }
+
+        if (headFile == null) {
+            mergedContent =
+                    "<<<<<<< HEAD\n" + "=======\n" + branchFileContent + ">>>>>>>\n";
+        }
+
+        if (headFile != null & branchFile != null) {
+            mergedContent =
+                    "<<<<<<< HEAD\n" + headFileContent + "=======\n" + branchFileContent + ">>>>>>>\n";
+        }
+
+        writeContents(join(CWD, fileName), mergedContent);
+        return sha1(mergedContent);
+    }
+
+    private boolean mergeAdd(Commit splitCommit, String branchName) {
+
+        TreeMap<String, String> splitTree = splitCommit.getTrees();
+        TreeMap<String, String> branchTree = getCommitByName(branchName).getTrees();
+        TreeMap<String, String> headTree = getCommitByName(head).getTrees();
+
+        boolean hasConflict = false;
+
+        for (String file: branchTree.keySet()) {
+            if (!splitTree.containsKey(file) & !headTree.containsKey(file)) {
+                writeContents(join(CWD, file), readContents(join(BLOB_DIR, branchTree.get(file))));
+                stagingTree.put(file, branchTree.get(file));
+            }
+
+            if (!splitTree.containsKey(file) & headTree.containsKey(file)
+                    & !branchTree.get(file).equals(headTree.get(file))
+            ) {
+                join(CWD, file).delete();
+                File fileInBranch = join(BLOB_DIR, branchTree.get(file));
+                File fileInHead = join(BLOB_DIR, headTree.get(file));
+                String mergedFileHash = mergeConflict(file, fileInBranch, fileInHead);
+                stagingTree.put(file, mergedFileHash);
+                hasConflict = true;
+            }
+        }
+
+        return hasConflict;
+    }
+
+    private boolean mergeModify(Commit splitCommit, String branchName) {
+
+        TreeMap<String, String> splitTree = splitCommit.getTrees();
+        TreeMap<String, String> branchTree = getCommitByName(branchName).getTrees();
+        TreeMap<String, String> headTree = getCommitByName(head).getTrees();
+
+        boolean hasConflict = false;
+
+        for (String file: splitTree.keySet()) {
+            if (splitTree.get(file).equals(branchTree.get(file)) & !splitTree.get(file).equals(headTree.get(file))
+                    & branchTree.containsKey(file) & headTree.containsKey(file)
+            ) {
+                writeContents(join(CWD, file), readContents(join(BLOB_DIR, headTree.get(file))));
+                stagingTree.put(file, headTree.get(file));
+            }
+
+            if (!splitTree.get(file).equals(branchTree.get(file)) & splitTree.get(file).equals(headTree.get(file))
+                    & branchTree.containsKey(file) & headTree.containsKey(file)
+            ) {
+                writeContents(join(CWD, file), readContents(join(BLOB_DIR, branchTree.get(file))));
+                stagingTree.put(file, branchTree.get(file));
+            }
+            if (!splitTree.get(file).equals(branchTree.get(file)) & !splitTree.get(file).equals(headTree.get(file))
+                    & branchTree.containsKey(file) & headTree.containsKey(file)
+            ) {
+                File fileInBranch = join(BLOB_DIR, branchTree.get(file));
+                File fileInHead = join(BLOB_DIR, headTree.get(file));
+                String mergedFileHash = mergeConflict(file, fileInBranch, fileInHead);
+                stagingTree.put(file, mergedFileHash);
+                hasConflict = true;
+            }
+        }
+
+        return hasConflict;
+
+    }
+
     public void mergeBranch(String branchName) {
         checkBranchExist(branchName);
         checkBranchisHead(branchName);
         checkHeadBeforeBranch(branchName);
         checkBranchBeforeHead(branchName);
+        checkStagingClean();
+
+        if (existFileUntrackedInBrnachByName(branchName)) {
+            System.out.println("There is an untracked file in the way; delete it, or add and commit it first.");
+            System.exit(0);
+        }
+
+        String splitPointId = getSplitCommitId(branchName);
+        Commit splitCommit = getCommitById(splitPointId);
 
 
+        boolean hasConflict = mergeAdd(splitCommit, branchName);
+        hasConflict = mergeModify(splitCommit, branchName) | hasConflict;
+        hasConflict = mergeDelete(splitCommit, branchName) | hasConflict;
+
+
+        if (hasConflict) {
+            System.out.println("Encountered a merge conflict.");
+        }
+
+        commitGitletRepository(String.format("Merged %s into %s.", branchName, head), branches.get(branchName));
+
+        synchroniseRepository();
     }
 }
