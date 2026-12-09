@@ -135,6 +135,20 @@ public class Main {
                 repository.mergeBranch(args[1]);
                 break;
 
+            case "add-remote":
+                validateNumArgs("add-remote", args, 3);
+
+                repository.loadRemoteRepo();
+
+                break;
+
+            case "rm-remote":
+
+                validateNumArgs("rm-remote", args, 2);
+                repository.loadRemoteRepo();
+                repository.remoteAdd(args[1], args[2]);
+                break;
+
             default:
                 System.out.println("No command with that name exists.");
                 break;
