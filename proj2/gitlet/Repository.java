@@ -42,7 +42,7 @@ public class Repository implements Serializable {
      */
     public static final File STAGING_DIR = join(GITLET_DIR, "staging");
 
-    public static final File REMOTEREPO_FILE = join(CWD, "remoteRepo");
+    public static final File REMOTEREPO_FILE = join(GITLET_DIR, "remoteRepo");
 
     private String head;
     private TreeMap<String, String> branches;
@@ -53,6 +53,7 @@ public class Repository implements Serializable {
     private File remoteCommitRepo;
     private File remoteBlobRepo;
 
+    private File remoteRepoDir;
     private File remoteHeadFile;
     private File remoteBranchesFile;
     private File remoteStagingTreeFile;
@@ -61,21 +62,60 @@ public class Repository implements Serializable {
     private TreeMap<String, String> remoteBranches;
     private TreeMap<String, String> remoteStagingTree;
 
-    public void loadRemoteRepo() {
-        
+    public void loadRemoteRepo(String repoName) {
+        remoteRepo = readObject(REMOTEREPO_FILE, TreeMap.class);
+
+        remoteRepoDir = join(CWD, remoteRepo.get(repoName));
+        remoteHeadFile = join(remoteRepoDir, "head");
+        remoteBranchesFile = join(remoteRepoDir, "branches");
+        remoteStagingTreeFile = join(remoteRepoDir, "stagingTree");
+
+        remoteHead = readObject(remoteHeadFile, String.class);
+        remoteBranches = readObject(remoteBranchesFile, TreeMap.class);
+        remoteStagingTree = readObject(remoteStagingTreeFile, TreeMap.class);
+
     }
 
     private void synchroniseRemoteRepo() {
         writeObject(REMOTEREPO_FILE, remoteRepo);
     }
 
+
+
+    public void remoteFetch(String repoName, String branchName) {
+
+        String fullName = repoName + "/" + branchName;
+        if (!branches.containsKey(fullName)) {
+
+            branches.put(fullName, remoteBranches.get(branchName));
+
+            synchroniseRepository();
+            System.exit(0);
+        }
+
+    }
+
+    public void remoteRemove(String repoName) {
+        if (remoteRepo.containsKey(repoName)) {
+
+            remoteRepo.remove(repoName);
+            synchroniseRemoteRepo();
+
+            System.exit(0);
+        }
+
+        System.out.println("A remote with that name does not exist.");
+    }
+
     public void remoteAdd(String repoName, String repoDir) {
+
         if (remoteRepo.containsKey(repoName)) {
             System.out.println("A remote with that name already exists.");
             System.exit(0);
         }
 
         remoteRepo.put(repoName, repoDir);
+        synchroniseRemoteRepo();
     }
 
     private void synchroniseRepository() {
