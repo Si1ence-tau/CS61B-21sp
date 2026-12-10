@@ -50,8 +50,8 @@ public class Repository implements Serializable {
 
     private TreeMap<String, String> remoteRepo;
 
-    private File remoteCommitRepo;
-    private File remoteBlobRepo;
+    private File remoteCommitsDir;
+    private File remoteBlobsDir;
 
     private File remoteRepoDir;
     private File remoteHeadFile;
@@ -63,9 +63,10 @@ public class Repository implements Serializable {
     private TreeMap<String, String> remoteStagingTree;
 
     public void loadRemoteRepo(String repoName) {
-        remoteRepo = readObject(REMOTEREPO_FILE, TreeMap.class);
 
-        remoteRepoDir = join(CWD, remoteRepo.get(repoName));
+        remoteCommitsDir = join(remoteRepoDir, "commits");
+        remoteBlobsDir = join(remoteRepoDir, "blobs");
+
         remoteHeadFile = join(remoteRepoDir, "head");
         remoteBranchesFile = join(remoteRepoDir, "branches");
         remoteStagingTreeFile = join(remoteRepoDir, "stagingTree");
@@ -76,30 +77,178 @@ public class Repository implements Serializable {
 
     }
 
-    private void synchroniseRemoteRepo() {
-        writeObject(REMOTEREPO_FILE, remoteRepo);
+
+
+    private Commit getRemoteCommitById(String id) {
+        return readObject(join(remoteCommitsDir, id), Commit.class);
     }
 
+    private Commit getRemoteCommitByName(String name) {
+        return readObject(join(remoteCommitsDir, remoteBranches.get(name)), Commit.class);
+    }
 
+    private void getRemoteRepoContent(String branchName) {
 
-    public void remoteFetch(String repoName, String branchName) {
+        Set<String> commits = new TreeSet<>();
 
-        String fullName = repoName + "/" + branchName;
-        if (!branches.containsKey(fullName)) {
+        getAllParents(getRemoteCommitByName(branchName), commits);
+        commits.add(remoteBranches.get(branchName));
 
-            branches.put(fullName, remoteBranches.get(branchName));
+        syncRemoteRepoBlobs(commits);
+        syncRemoteRepoCommits(commits);
 
-            synchroniseRepository();
+    }
+
+    private void copyRemoteBlobs(TreeMap<String, String> tree) {
+
+        for (String hash: tree.values()) {
+            File localBlob = join(BLOB_DIR, hash);
+            File remoteBlob = join(remoteBlobsDir, hash);
+            if (!localBlob.exists()) {
+                writeObject(localBlob, readContents(remoteBlob));
+            }
+        }
+
+    }
+
+    private void syncRemoteRepoBlobs(Set<String> commits) {
+        for (String id: commits) {
+            Commit commit = getRemoteCommitById(id);
+            copyRemoteBlobs(commit.getTrees());
+        }
+    }
+
+    private void syncRemoteRepoCommits(Set<String> commits) {
+        for (String id: commits) {
+            File localCommit = join(COMMITES_DIR, id);
+            File remoteCommit = join(remoteCommitsDir, id);
+            if (!localCommit.exists()) {
+                writeContents(localCommit, readContents(remoteCommit));
+            }
+        }
+    }
+
+    public Set<String> getPushPath(String fullName) {
+
+        String remoteId = branches.get(fullName);
+        Commit localHeadCommit = getCommitByName(head);
+        Set<String> path = new TreeSet<>();
+
+        if (!getLocalPath(remoteId, localHeadCommit, path)) {
+            System.out.println("Cant find a push path!");
+            System.exit(0);
+        }
+        return path;
+    }
+
+    public boolean getLocalPath(String commitId, Commit commit, Set<String> path) {
+
+        if (commit.getParent().equals(commitId)) {
+            path.add(sha1(serialize(commit)));
+            return true;
+        }
+
+        if (commit.getSecondParent().equals(commitId)) {
+            path.add(sha1(serialize(commit)));
+            return true;
+        }
+
+        Commit parent =  getCommitById(commit.getParent());
+        Commit secondParent = getCommitById(commit.getSecondParent());
+
+        if (getLocalPath(commitId, parent, path)) {
+            path.add(sha1(serialize(commit)));
+            return true;
+        }
+
+        if (getLocalPath(commitId, secondParent, path)) {
+            path.add(sha1(serialize(commit)));
+            return true;
+        }
+
+        return false;
+    }
+
+    private void writeRemoteRepoCommits(Set<String> commits) {
+        for (String commitId: commits) {
+            File local = join(COMMITES_DIR, commitId);
+            File remote = join(remoteCommitsDir, commitId);
+            if (!local.exists()) {
+                System.out.println("wrong logic! commit not exist!");
+            }
+            writeContents(remote, readContents(local));
+        }
+    }
+
+    private void writeRemoteRepoBlobs(TreeMap<String, String> tree) {
+        for (String blobId: tree.values()) {
+            File local = join(BLOB_DIR, blobId);
+            File remote = join(remoteBlobsDir, blobId);
+            if (!local.exists()) {
+                System.out.println("blob not exist!");
+            }
+            writeContents(remote, readContents(local));
+        }
+    }
+
+    private void writeRemoteRepoContent(Set<String> path) {
+
+        writeRemoteRepoCommits(path);
+        for (String id: path) {
+            Commit commit = getCommitById(id);
+            writeRemoteRepoBlobs(commit.getTrees());
+        }
+    }
+
+    public void remotePush(String repoName, String branchName) {
+        String fullLocalName = repoName + "/" + branchName;
+        String branchHeadCommitHash = remoteBranches.get(branchName);
+        Commit localHeadCommit = getCommitByName(head);
+        Set<String> localHeadParents = new TreeSet<>();
+        getAllParents(localHeadCommit, localHeadParents);
+
+        if (!localHeadParents.contains(branchHeadCommitHash)) {
+            System.out.println("Please pull down remote changes before pushing.");
             System.exit(0);
         }
 
+        Set<String> path = getPushPath(fullLocalName);
+        writeRemoteRepoContent(path);
+        branches.put(fullLocalName, branches.get(head));
+
+        synchroniseRepository();
+        remoteBranches.put(branchName, branches.get(head));
+        writeObject(remoteBranchesFile, remoteBranches);
+
+    }
+
+    public void remoteFetch(String repoName, String branchName) {
+
+        if (!remoteBranches.containsKey(branchName)) {
+            System.out.println("That remote does not have that branch.");
+            System.exit(0);
+        }
+
+        String fullName = repoName + "/" + branchName;
+        branches.put(fullName, remoteBranches.get(branchName));
+        getRemoteRepoContent(branchName);
+        synchroniseRepository();
+
+    }
+
+
+    public void remotePull(String repoName, String branchName) {
+
+        String fullName = repoName + "/" + branchName;
+        remoteFetch(repoName, branchName);
+        mergeBranch(fullName);
     }
 
     public void remoteRemove(String repoName) {
         if (remoteRepo.containsKey(repoName)) {
 
             remoteRepo.remove(repoName);
-            synchroniseRemoteRepo();
+            synchroniseRepository();
 
             System.exit(0);
         }
@@ -115,13 +264,14 @@ public class Repository implements Serializable {
         }
 
         remoteRepo.put(repoName, repoDir);
-        synchroniseRemoteRepo();
+        synchroniseRepository();
     }
 
     private void synchroniseRepository() {
         writeObject(HEAD_FILE, head);
         writeObject(BRANCHES_FILE, branches);
         writeObject(STAGINGTREE_FILE, stagingTree);
+        writeObject(REMOTEREPO_FILE, remoteRepo);
     }
 
     private Commit getCommitById(String commitId) {
@@ -152,7 +302,6 @@ public class Repository implements Serializable {
 
         writeCommit(tmp);
         synchroniseRepository();
-        synchroniseRemoteRepo();
     }
 
     private static void writeCommit(Commit commit) {
@@ -160,9 +309,7 @@ public class Repository implements Serializable {
         writeObject(record, commit);
     }
 
-    public void checkStaging() {
 
-    }
 
     public void findCommit(String message) {
         boolean printed = false;
@@ -177,6 +324,17 @@ public class Repository implements Serializable {
         if (!printed) {
             System.out.println("Found no commit with that message.");
         }
+    }
+
+    public void validRemoteRepo(String repoName) {
+
+        remoteRepoDir = join(CWD, remoteRepo.get(repoName));
+
+        if (remoteRepoDir.exists()) {
+            return;
+        }
+        System.out.println("Remote directory not found.");
+        System.exit(0);
     }
 
     public void validRepository() {
@@ -433,9 +591,12 @@ public class Repository implements Serializable {
     }
 
     public void loadRepository() {
+
         head = readObject(HEAD_FILE, String.class);
         branches = readObject(BRANCHES_FILE, TreeMap.class);
         stagingTree = readObject(STAGINGTREE_FILE, TreeMap.class);
+        remoteRepo = readObject(REMOTEREPO_FILE, TreeMap.class);
+
     }
 
     public void createNewBranch(String branchName) {
@@ -852,6 +1013,7 @@ public class Repository implements Serializable {
         return hasConflict;
 
     }
+
 
     public void mergeBranch(String branchName) {
         checkBranchExist(branchName);

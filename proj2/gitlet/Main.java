@@ -137,29 +137,39 @@ public class Main {
 
             case "add-remote":
                 validateNumArgs("add-remote", args, 3);
-                repository.loadRemoteRepo(args[1]);
+                repository.loadRepository();
                 repository.remoteAdd(args[1], args[2]);
                 break;
 
             case "rm-remote":
                 validateNumArgs("rm-remote", args, 2);
-                repository.loadRemoteRepo(args[1]);
+                repository.loadRepository();
                 repository.remoteRemove(args[1]);
                 break;
 
             case "push":
-
-
+                validateNumArgs("push", args, 3);
+                repository.loadRepository();
+                repository.validRemoteRepo(args[1]);
+                repository.loadRemoteRepo(args[1]);
+                repository.remotePush(args[1], args[2]);
                 break;
 
 
             case "pull":
-
-
+                validateNumArgs("pull", args, 3);
+                repository.loadRepository();
+                repository.validRemoteRepo(args[1]);
+                repository.loadRemoteRepo(args[1]);
+                repository.remotePull(args[1], args[2]);
                 break;
 
             case "fetch":
-
+                validateNumArgs("fetch", args, 3);
+                repository.loadRepository();
+                repository.validRemoteRepo(args[1]);
+                repository.loadRemoteRepo(args[1]);
+                repository.remoteFetch(args[1], args[2]);
                 break;
 
             default:
